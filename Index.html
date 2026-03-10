@@ -1,0 +1,246 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bethel Demonstration School</title><style>
+body{font-family:Arial;margin:0;background:#f4f6f9}
+header{background:#1e3a8a;color:white;padding:16px;text-align:center}
+.container{max-width:700px;margin:auto;padding:20px}
+.card{background:white;padding:16px;border-radius:10px;margin-top:15px;box-shadow:0 2px 8px rgba(0,0,0,0.1)}
+input,textarea,button,select{width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid #ccc}
+button{background:#1e3a8a;color:white;border:none;font-weight:bold}
+button:hover{background:#162d66}
+.hidden{display:none}
+.note{border-top:1px solid #eee;margin-top:10px;padding-top:10px}
+</style></head><body><header>
+<h2>Bethel Demonstration School</h2>
+<p>Teacher Lesson Note System</p>
+</header><div class="container"><!-- LOGIN --><div class="card" id="loginSection">
+<h3>Teacher Login</h3>
+<input id="phoneNumber" placeholder="Phone number e.g 08012345678">
+<div id="recaptcha-container"></div>
+<button onclick="sendCode()">Send Login Code</button><input id="smsCode" placeholder="Enter SMS Code">
+<button onclick="verifyCode()">Login</button>
+</div><!-- DASHBOARD --><div id="dashboard" class="hidden"><div class="card">
+<h3>Dashboard</h3>
+<button onclick="showNotes()">My Lesson Notes</button>
+<button onclick="showAI()">Generate Lesson Note (AI)</button>
+<button onclick="logout()">Logout</button>
+</div></div><!-- NOTES --><div id="notesSection" class="hidden">
+<div class="card">
+<h3>Save Lesson Note</h3><select id="subject">
+<option>Mathematics</option>
+<option>English</option>
+<option>Basic Science</option>
+<option>Social Studies</option>
+<option>Civic Education</option>
+</select><input id="class" placeholder="Class e.g Primary 5">
+<input id="topic" placeholder="Topic"><textarea id="noteContent" placeholder="Lesson note"></textarea><button onclick="saveNote()">Save Lesson Note</button>
+
+<h4>Saved Notes</h4>
+<div id="notesList"></div>
+</div>
+</div><!-- AI GENERATOR --><div id="aiSection" class="hidden">
+<div class="card">
+<h3>AI Lesson Note Generator</h3><input id="aiSubject" placeholder="Subject">
+<input id="aiClass" placeholder="Class">
+<input id="aiTopic" placeholder="Topic"><button onclick="generateLessonNote()">Generate Lesson Note</button>
+
+<textarea id="aiResult" placeholder="AI lesson note will appear here"></textarea></div>
+</div></div><!-- FIREBASE --><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"></script><script>
+
+/* -----------------------------
+ADD YOUR FIREBASE CONFIG HERE
+------------------------------*/
+
+const firebaseConfig = {
+apiKey: "YOUR_FIREBASE_KEY",
+authDomain: "YOUR_PROJECT.firebaseapp.com",
+projectId: "YOUR_PROJECT_ID",
+storageBucket: "YOUR_PROJECT.appspot.com",
+messagingSenderId: "XXXX",
+appId: "XXXX"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let confirmationResult;
+let currentUser;
+
+/* -----------------------------
+PHONE LOGIN
+------------------------------*/
+
+window.recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container');
+
+function sendCode(){
+
+const phone = document.getElementById("phoneNumber").value;
+
+const appVerifier = window.recaptchaVerifier;
+
+firebase.auth().signInWithPhoneNumber(phone, appVerifier)
+.then(result=>{
+confirmationResult=result;
+alert("Code sent to phone");
+})
+.catch(error=>alert(error.message));
+
+}
+
+function verifyCode(){
+
+const code=document.getElementById("smsCode").value;
+
+confirmationResult.confirm(code).then(result=>{
+
+currentUser=result.user;
+
+loginSuccess();
+
+});
+
+}
+
+function loginSuccess(){
+
+document.getElementById("loginSection").classList.add("hidden");
+document.getElementById("dashboard").classList.remove("hidden");
+
+loadNotes();
+
+}
+
+function logout(){
+
+auth.signOut();
+location.reload();
+
+}
+
+/* -----------------------------
+SAVE LESSON NOTE
+------------------------------*/
+
+function saveNote(){
+
+const subject=document.getElementById("subject").value;
+const cls=document.getElementById("class").value;
+const topic=document.getElementById("topic").value;
+const content=document.getElementById("noteContent").value;
+
+if(!topic||!content) return alert("Fill all fields");
+
+const note={
+subject:subject,
+class:cls,
+topic:topic,
+content:content,
+created:new Date()
+};
+
+ db.collection("lessonNotes").add(note).then(()=>{
+
+alert("Lesson note saved");
+loadNotes();
+
+});
+
+}
+
+function loadNotes(){
+
+const list=document.getElementById("notesList");
+list.innerHTML="";
+
+ db.collection("lessonNotes").orderBy("created","desc").get().then(snapshot=>{
+
+snapshot.forEach(doc=>{
+
+const data=doc.data();
+
+const div=document.createElement("div");
+div.className="note";
+
+div.innerHTML=`
+<b>${data.subject}</b> - ${data.class}<br>
+<b>${data.topic}</b>
+<p>${data.content}</p>
+`;
+
+list.appendChild(div);
+
+});
+
+});
+
+}
+
+/* -----------------------------
+SHOW SECTIONS
+------------------------------*/
+
+function showNotes(){
+
+document.getElementById("notesSection").classList.remove("hidden");
+document.getElementById("aiSection").classList.add("hidden");
+
+}
+
+function showAI(){
+
+document.getElementById("aiSection").classList.remove("hidden");
+document.getElementById("notesSection").classList.add("hidden");
+
+}
+
+/* -----------------------------
+AI LESSON NOTE GENERATOR
+------------------------------*/
+
+async function generateLessonNote(){
+
+const subject=document.getElementById("aiSubject").value;
+const cls=document.getElementById("aiClass").value;
+const topic=document.getElementById("aiTopic").value;
+
+const prompt=`Write a structured lesson note for:
+Subject: ${subject}
+Class: ${cls}
+Topic: ${topic}
+
+Include:
+Objectives
+Instructional Materials
+Introduction
+Presentation Steps
+Class Activities
+Evaluation`;
+
+const apiKey="YOUR_OPENAI_API_KEY";
+
+const res=await fetch("https://api.openai.com/v1/chat/completions",{
+method:"POST",
+headers:{
+"Content-Type":"application/json",
+"Authorization":`Bearer ${apiKey}`
+},
+body:JSON.stringify({
+model:"gpt-4.1-mini",
+messages:[{role:"user",content:prompt}]
+})
+});
+
+const data=await res.json();
+
+const result=data.choices?.[0]?.message?.content||"Error generating lesson note";
+
+document.getElementById("aiResult").value=result;
+
+}
+
+</script></body>
+  </html>
